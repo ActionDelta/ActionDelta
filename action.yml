@@ -1,0 +1,13 @@
+name: ActionDelta
+description: Report security risks newly introduced by GitHub Actions workflow changes
+author: ActionDelta contributors
+inputs:
+  github-token:
+    description: Token with contents:read and pull-requests:read
+    required: true
+runs:
+  using: node24
+  main: dist/index.cjs
+branding:
+  icon: shield
+  color: orange
