@@ -1,6 +1,78 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getWorkflowChanges } from "../src/github.js";
+import { getWorkflowChanges, run } from "../src/github.js";
+
+function createRunFixture(failOnFindings) {
+  const baseSource = "name: CI\non: push\n";
+  const headSource = `${baseSource}permissions:\n  contents: write\n`;
+  const client = {
+    rest: {
+      pulls: { listFiles: () => {} },
+      repos: {
+        getContent: async ({ ref }) => ({
+          data: {
+            type: "file",
+            content: Buffer.from(ref === "base-sha" ? baseSource : headSource).toString("base64"),
+          },
+        }),
+      },
+    },
+    paginate: async () => [
+      { filename: ".github/workflows/ci.yml", status: "modified" },
+    ],
+  };
+  const warnings = [];
+  const failures = [];
+  const summary = {
+    written: false,
+    addHeading() {
+      return this;
+    },
+    addRaw() {
+      return this;
+    },
+    addTable() {
+      return this;
+    },
+    async write() {
+      this.written = true;
+    },
+  };
+  const core = {
+    getBooleanInput: (name) => {
+      assert.equal(name, "fail-on-findings");
+      return failOnFindings;
+    },
+    getInput: () => "read-token",
+    warning: (message) => warnings.push(message),
+    info() {},
+    setFailed: (message) => failures.push(message),
+    summary,
+  };
+  const context = {
+    eventName: "pull_request",
+    repo: { owner: "upstream", repo: "project" },
+    payload: {
+      pull_request: {
+        number: 12,
+        base: { sha: "base-sha" },
+        head: {
+          sha: "head-sha",
+          repo: { full_name: "contributor/project" },
+        },
+      },
+    },
+  };
+
+  return {
+    core,
+    context,
+    github: { getOctokit: () => client },
+    warnings,
+    failures,
+    summary,
+  };
+}
 
 test("reads only changed workflow files from the PR base and head", async () => {
   const calls = [];
@@ -55,4 +127,24 @@ test("reads only changed workflow files from the PR base and head", async () => 
       { owner: "contributor", repo: "project", ref: "head-sha" },
     ],
   );
+});
+
+test("fails the action when fail-on-findings is enabled", async () => {
+  const fixture = createRunFixture(true);
+
+  await run(fixture);
+
+  assert.equal(fixture.warnings.length, 1);
+  assert.equal(fixture.summary.written, true);
+  assert.deepEqual(fixture.failures, ["ActionDelta found 1 newly introduced risk(s)."]);
+});
+
+test("keeps the action successful by default when findings exist", async () => {
+  const fixture = createRunFixture(false);
+
+  await run(fixture);
+
+  assert.equal(fixture.warnings.length, 1);
+  assert.equal(fixture.summary.written, true);
+  assert.deepEqual(fixture.failures, []);
 });

@@ -110,6 +110,7 @@ async function run({ core, github, context }) {
     return;
   }
 
+  const failOnFindings = core.getBooleanInput("fail-on-findings");
   const token = core.getInput("github-token", { required: true });
   const client = github.getOctokit(token);
   const changes = await getWorkflowChanges(client, context, pullRequest);
@@ -127,6 +128,11 @@ async function run({ core, github, context }) {
   }
 
   await writeSummary(core, findings);
+  if (failOnFindings && findings.length > 0) {
+    core.setFailed(`ActionDelta found ${findings.length} newly introduced risk(s).`);
+    return;
+  }
+
   core.info(`ActionDelta reported ${findings.length} newly introduced risk(s).`);
 }
 

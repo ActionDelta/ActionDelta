@@ -5,6 +5,10 @@ inputs:
   github-token:
     description: Token with contents:read and pull-requests:read
     required: true
+  fail-on-findings:
+    description: Fail the action when newly introduced risks are found
+    required: false
+    default: "false"
 runs:
   using: node24
   main: dist/index.cjs

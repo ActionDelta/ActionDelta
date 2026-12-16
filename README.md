@@ -57,6 +57,7 @@ jobs:
       - uses: ActionDelta/ActionDelta@<full-commit-sha>
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
+          fail-on-findings: true
 ```
 
 Replace `<full-commit-sha>` with the commit you have reviewed. There are no tagged releases yet, and pinning to a SHA is what this tool recommends for everyone else's workflows too. No `actions/checkout` step is needed.
@@ -66,6 +67,20 @@ Replace `<full-commit-sha>` with the commit you have reviewed. There are no tagg
 | Name | Required | Description |
 | --- | --- | --- |
 | `github-token` | yes | Token with `contents: read` and `pull-requests: read`. `secrets.GITHUB_TOKEN` is enough. |
+| `fail-on-findings` | no | Fail the check when the PR introduces findings. Defaults to `false`; set to `true` to make the check blocking. |
+
+## How it fits with existing tools
+
+ActionDelta is a narrow PR-diff check, not a replacement for established workflow security tools:
+
+| Tool | Focus |
+| --- | --- |
+| [zizmor](https://github.com/zizmorcore/zizmor) | Broad static security analysis for GitHub Actions and related configuration. Use it for deeper coverage; ActionDelta focuses on newly introduced workflow risks. |
+| [poutine](https://github.com/boostsecurityio/poutine) | Supply-chain security scanning for build pipelines. |
+| [actionlint](https://github.com/rhysd/actionlint) | Static validation of GitHub Actions workflow files. |
+| [OpenSSF Scorecard](https://github.com/ossf/scorecard) | Security-health checks for open-source repositories. |
+
+ActionDelta's intended niche is a low-noise review of what a workflow PR newly introduces. It uses read-only GitHub permissions, does not require checkout, and reports via check annotations and the job summary.
 
 ## Limitations
 
