@@ -1,0 +1,129 @@
+"use strict";
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { analyzeChanges, analyzeWorkflow, isWorkflowPath } from "../src/analyze.js";
+
+test("only recognizes workflow files at the supported path", () => {
+  assert.equal(isWorkflowPath(".github/workflows/ci.yml"), true);
+  assert.equal(isWorkflowPath(".github/workflows/release.yaml"), true);
+  assert.equal(isWorkflowPath(".github/workflows/nested/ci.yml"), false);
+  assert.equal(isWorkflowPath("workflows/ci.yml"), false);
+});
+
+test("reports only risks introduced by the change", () => {
+  const existing = `
+name: CI
+on: push
+jobs:
+  test:
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+`;
+  const changed = `${existing}      - run: npm test\n`;
+
+  assert.deepEqual(
+    analyzeChanges([
+      {
+        filename: ".github/workflows/ci.yml",
+        baseSource: existing,
+        headSource: changed,
+      },
+    ]),
+    [],
+  );
+});
+
+test("reports new broad permissions, mutable action refs, and pull_request_target", () => {
+  const findings = analyzeWorkflow(
+    `
+name: CI
+on: pull_request_target
+permissions: write-all
+jobs:
+  test:
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./local-action
+      - uses: docker://node:20
+`,
+    ".github/workflows/ci.yml",
+  );
+
+  assert.deepEqual(
+    findings.map((finding) => finding.code).sort(),
+    [
+      "action.mutable-ref",
+      "permissions.write-all",
+      "trigger.pull-request-target",
+    ].sort(),
+  );
+  assert.ok(findings.every((finding) => finding.line > 0));
+});
+
+test("recognizes pinned actions and read-only permissions as lower risk", () => {
+  const findings = analyzeWorkflow(
+    `
+name: CI
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  test:
+    steps:
+      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567
+`,
+    ".github/workflows/ci.yml",
+  );
+
+  assert.deepEqual(findings, []);
+});
+
+test("reports a permission added in a modified workflow", () => {
+  const findings = analyzeChanges([
+    {
+      filename: ".github/workflows/ci.yml",
+      baseSource: "name: CI\non: push\npermissions:\n  contents: read\n",
+      headSource: "name: CI\non: push\npermissions:\n  contents: read\n  packages: write\n",
+    },
+  ]);
+
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].code, "permissions.write");
+  assert.equal(findings[0].subject, "permissions.packages");
+});
+
+test("reports a mutable action added at a new step even when that action already exists", () => {
+  const findings = analyzeChanges([
+    {
+      filename: ".github/workflows/ci.yml",
+      baseSource: "name: CI\non: push\njobs:\n  test:\n    steps:\n      - uses: actions/checkout@v4\n",
+      headSource:
+        "name: CI\non: push\njobs:\n  test:\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/checkout@v4\n",
+    },
+  ]);
+
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].code, "action.mutable-ref");
+});
+
+test("does not report findings when a risky workflow is removed", () => {
+  const findings = analyzeChanges([
+    {
+      filename: ".github/workflows/ci.yml",
+      baseSource: "name: CI\non: pull_request_target\npermissions: write-all\n",
+      headSource: null,
+    },
+  ]);
+
+  assert.deepEqual(findings, []);
+});
+
+test("fails explicitly on invalid workflow YAML", () => {
+  assert.throws(
+    () => analyzeWorkflow("name: [", ".github/workflows/ci.yml"),
+    /\.github\/workflows\/ci\.yml:/,
+  );
+});
