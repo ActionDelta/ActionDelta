@@ -1,18 +1,42 @@
 # ActionDelta
 
-ActionDelta reports security risks newly introduced by changes to GitHub Actions workflows. It focuses on the PR diff rather than repeating findings that already exist in the base branch.
+A GitHub Action that reviews pull requests touching `.github/workflows/` and reports security risks the PR introduces. It compares the workflow files on the base and head of the PR, so it flags what changed rather than everything that was already there.
 
-## What it checks
+## What it flags
 
-- New `pull_request_target` triggers, which need careful handling of untrusted pull request code and token permissions.
-- New `write-all` or explicit `write` permission scopes.
-- New action and reusable-workflow references that are not pinned to a full commit SHA.
+| Change | Why it gets flagged |
+| --- | --- |
+| A new `pull_request_target` trigger | The workflow runs in the context of the base repository, with access to secrets and a token that may have write access. Combined with a checkout of PR code, this is a common route to compromise. |
+| A new `write-all` or explicit `write` permission | Broader token scope than the job may need. |
+| A new `uses:` reference to an action or reusable workflow that is not pinned to a full commit SHA | Tags and branches can be moved after review. |
 
-Findings are review prompts, not proof that a workflow is exploitable. The action does not execute workflow code, change files, or send evidence to an external service. It uses GitHub's read-only API to compare the base and head workflow files.
+For example, a PR with this diff would produce two findings:
 
-## Use it
+```diff
+ on:
+-  pull_request:
++  pull_request_target:
 
-Add a workflow such as `.github/workflows/actiondelta.yml`:
+ jobs:
+   build:
+     steps:
+-      - uses: actions/checkout@8e5e7e5ab8b370d6c329ec480221332ada57f0ab
++      - uses: actions/checkout@v4
+```
+
+A finding is a prompt for a human reviewer. It does not mean the workflow is exploitable, and a clean run does not mean it is safe.
+
+## What it does not do
+
+- It does not execute any workflow code.
+- It does not modify files or post PR comments.
+- It does not send data to external services. All it uses is GitHub's read-only API to fetch the base and head versions of the changed workflow files.
+
+Results appear as GitHub Actions annotations and in the job summary.
+
+## Usage
+
+Create `.github/workflows/actiondelta.yml`:
 
 ```yaml
 name: ActionDelta
@@ -30,25 +54,36 @@ jobs:
   review:
     runs-on: ubuntu-latest
     steps:
-      - uses: YOUR-USER/actiondelta@<full-commit-sha>
+      - uses: ActionDelta/ActionDelta@<full-commit-sha>
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-Replace the placeholder with the repository and a reviewed full commit SHA. The action does not need a checkout step.
+Replace `<full-commit-sha>` with the commit you have reviewed. There are no tagged releases yet, and pinning to a SHA is what this tool recommends for everyone else's workflows too. No `actions/checkout` step is needed.
 
-ActionDelta writes GitHub Actions annotations and a workflow summary; it does not post PR comments or require write permissions.
+### Inputs
 
-## Current limits
+| Name | Required | Description |
+| --- | --- | --- |
+| `github-token` | yes | Token with `contents: read` and `pull-requests: read`. `secrets.GITHUB_TOKEN` is enough. |
 
-- Analyzes `.yml` and `.yaml` files directly under `.github/workflows/`.
-- Reports newly introduced risks only; it is not a general workflow linter.
-- Mutable action references are flagged for human review. Pinning to a SHA improves immutability but does not establish that the referenced code is trustworthy.
-- The initial rules are intentionally small. Contributions should include a focused regression test and explain likely false positives.
+## Limitations
 
-## Develop
+- Only `.yml` and `.yaml` files directly under `.github/workflows/` are analyzed.
+- Only newly introduced risks are reported. This is not a general workflow linter, and existing issues on the base branch are ignored.
+- Pinning to a SHA makes a reference immutable. It does not tell you the referenced code is trustworthy.
+- The rule set is small on purpose. Each rule has to be useful enough that reviewers don't learn to ignore it.
 
-Requires Node.js 20 or later to develop; GitHub runs the bundled action on Node.js 24.
+## Contributing
+
+New rules and fixes are welcome. Please include:
+
+- a regression test that covers the change;
+- a short note on the false positives you expect from the rule.
+
+## Development
+
+Node.js 20 or later is required locally. The bundled action runs on Node.js 24 on GitHub's runners.
 
 ```sh
 npm install
@@ -56,8 +91,8 @@ npm test
 npm run build
 ```
 
-The generated `dist/` bundle is committed because GitHub Actions loads the action from that bundle.
+`dist/` is committed on purpose: GitHub loads the action directly from that bundle, so rebuild it before committing source changes.
 
 ## License
 
-MIT
+[MIT](LICENSE)
