@@ -34,6 +34,12 @@ A finding is a prompt for a human reviewer. It does not mean the workflow is exp
 
 Results appear as GitHub Actions annotations and in the job summary.
 
+## Live demo
+
+[Demo PR #2](https://github.com/ActionDelta/actiondelta-demo/pull/2) shows three intentionally introduced findings. Its check fails by design because `fail-on-findings` is enabled. The risky fixture job is disabled with `if: false` and does not execute.
+
+![ActionDelta annotations and job summary from the demo PR](img/screenshot.png)
+
 ## Usage
 
 Create `.github/workflows/actiondelta.yml`:
