@@ -66,7 +66,7 @@ jobs:
           fail-on-findings: true
 ```
 
-Replace `<full-commit-sha>` with the commit you have reviewed. There are no tagged releases yet, and pinning to a SHA is what this tool recommends for everyone else's workflows too. No `actions/checkout` step is needed.
+Replace `<full-commit-sha>` with the reviewed commit SHA for the release you want to use. Full commit SHAs are immutable; version tags such as `v1` can move when compatible updates are published. No `actions/checkout` step is needed.
 
 ### Inputs
 
