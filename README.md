@@ -60,13 +60,13 @@ jobs:
   review:
     runs-on: ubuntu-latest
     steps:
-      - uses: ActionDelta/ActionDelta@<full-commit-sha>
+      - uses: ActionDelta/ActionDelta@ffd222fcf8a010187017a38f8ad10f3bc975a175 # v1
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           fail-on-findings: true
 ```
 
-Replace `<full-commit-sha>` with the reviewed commit SHA for the release you want to use. Full commit SHAs are immutable; version tags such as `v1` can move when compatible updates are published. No `actions/checkout` step is needed.
+The example pins the commit published for [ActionDelta v1](https://github.com/ActionDelta/ActionDelta/releases/tag/v1). To update, review the release and replace the pin with its full commit SHA. Full commit SHAs are immutable; version tags such as `v1` can move when compatible updates are published. No `actions/checkout` step is needed.
 
 ### Inputs
 
