@@ -127,3 +127,42 @@ test("fails explicitly on invalid workflow YAML", () => {
     /\.github\/workflows\/ci\.yml:/,
   );
 });
+
+test("reports a new write in the correct job even when another job already has it", () => {
+  const baseSource = `name: CI
+on: push
+jobs:
+  build:
+    permissions:
+      contents: write
+  publish:
+    permissions:
+      contents: read
+`;
+  const findings = analyzeChanges([
+    {
+      filename: ".github/workflows/ci.yml",
+      baseSource,
+      headSource: baseSource.replace("contents: read", "contents: write"),
+    },
+  ]);
+
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].code, "permissions.write");
+  assert.equal(findings[0].subject, "jobs.publish.permissions.contents");
+  assert.equal(findings[0].line, 9);
+});
+
+test("adding read-only job permissions produces no findings", () => {
+  const baseSource = "name: CI\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n";
+  assert.deepEqual(
+    analyzeChanges([
+      {
+        filename: ".github/workflows/ci.yml",
+        baseSource,
+        headSource: baseSource + "    permissions:\n      contents: read\n",
+      },
+    ]),
+    [],
+  );
+});
