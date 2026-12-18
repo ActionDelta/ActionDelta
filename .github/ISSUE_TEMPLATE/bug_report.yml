@@ -1,0 +1,61 @@
+name: Bug report
+description: Report a false positive, a missed finding, or an integration failure
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please do not include tokens, secrets, or
+        private repository contents. Redact anything sensitive from logs
+        and workflow files before posting.
+  - type: input
+    id: finding-code
+    attributes:
+      label: Finding code
+      description: The code of the finding involved, if any (for example, the rule that fired or should have fired).
+      placeholder: "e.g. pull-request-target"
+    validations:
+      required: false
+  - type: dropdown
+    id: event-type
+    attributes:
+      label: Event type
+      description: The event that triggered the workflow run.
+      options:
+        - pull_request
+        - pull_request_target
+        - push
+        - workflow_dispatch
+        - Other
+    validations:
+      required: false
+  - type: textarea
+    id: workflow-fixture
+    attributes:
+      label: Minimal workflow fixture
+      description: The smallest workflow file (or base/head pair) that reproduces the problem. Remove secrets and private details.
+      render: yaml
+    validations:
+      required: false
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: What you expected ActionDelta to report.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: What ActionDelta actually reported.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and reproduction steps (optional)
+      description: Relevant log output or steps to reproduce. Redact tokens and private repository contents.
+      render: shell
+    validations:
+      required: false
