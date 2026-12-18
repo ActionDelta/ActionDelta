@@ -52,10 +52,17 @@ body:
     validations:
       required: true
   - type: textarea
+    id: reproduction-steps
+    attributes:
+      label: Reproduction steps (optional)
+      description: Steps needed to reproduce the problem.
+    validations:
+      required: false
+  - type: textarea
     id: logs
     attributes:
-      label: Logs and reproduction steps (optional)
-      description: Relevant log output or steps to reproduce. Redact tokens and private repository contents.
+      label: Relevant logs (optional)
+      description: Relevant log output. Redact tokens and private repository contents.
       render: shell
     validations:
       required: false
