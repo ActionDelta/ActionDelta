@@ -148,3 +148,26 @@ test("keeps the action successful by default when findings exist", async () => {
   assert.equal(fixture.summary.written, true);
   assert.deepEqual(fixture.failures, []);
 });
+
+test("reports a workflow change beyond the first 100 PR files", async () => {
+  const fixture = createRunFixture(true);
+  const client = fixture.github.getOctokit();
+  const firstPage = Array.from({ length: 100 }, (_, i) => ({
+    filename: `docs/page-${i}.md`,
+    status: "modified",
+  }));
+  const workflow = ".github/workflows/late.yml";
+  client.paginate = async (endpoint, request) => {
+    assert.equal(endpoint, client.rest.pulls.listFiles);
+    assert.equal(request.pull_number, 12);
+    assert.equal(request.per_page, 100);
+    return [...firstPage, { filename: workflow, status: "modified" }];
+  };
+  const locations = [];
+  fixture.core.warning = (_message, location) => locations.push(location.file);
+
+  await run(fixture);
+
+  assert.deepEqual(locations, [workflow]);
+  assert.deepEqual(fixture.failures, ["ActionDelta found 1 newly introduced risk(s)."]);
+});
