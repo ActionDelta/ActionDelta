@@ -166,3 +166,55 @@ test("adding read-only job permissions produces no findings", () => {
     [],
   );
 });
+
+test("orders findings by file, then line, then code regardless of change order", () => {
+  const ci = {
+    filename: ".github/workflows/ci.yml",
+    headSource: `on: pull_request_target
+jobs:
+  build:
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+`,
+  };
+  // A flow mapping puts both findings on the same line. The analyzer visits
+  // permissions before actions, so the code tie-breaker changes their order.
+  const release = {
+    filename: ".github/workflows/release.yml",
+    headSource: "jobs: { ship: { permissions: write-all, steps: [{ uses: actions/checkout@v4 }] } }",
+  };
+
+  const findings = analyzeChanges([release, ci]);
+  assert.deepEqual(analyzeChanges([ci, release]), findings);
+  assert.deepEqual(findings.map(({ file, line, code }) => [file, line, code]), [
+    [ci.filename, 1, "trigger.pull-request-target"],
+    [ci.filename, 4, "permissions.write"],
+    [ci.filename, 6, "action.mutable-ref"],
+    [release.filename, 1, "action.mutable-ref"],
+    [release.filename, 1, "permissions.write-all"],
+  ]);
+});
+
+test("moving lines preserves fingerprints but changing a subject produces a new finding", () => {
+  const filename = ".github/workflows/ci.yml";
+  const baseSource = `permissions: { contents: write }
+jobs:
+  build:
+    steps:
+      - uses: actions/checkout@v4
+`;
+  const moved = "# A new comment shifts every line\n" + baseSource;
+  assert.deepEqual(analyzeChanges([{ filename, baseSource, headSource: moved }]), []);
+
+  const headSource = moved
+    .replace("contents: write", "contents: write, packages: write, issues: write")
+    .replace("actions/checkout@v4", "actions/setup-node@v4");
+  const findings = analyzeChanges([{ filename, baseSource, headSource }]);
+  assert.deepEqual(findings.map((finding) => finding.subject).sort(), [
+    "jobs.build.steps.0:actions/setup-node@v4",
+    "permissions.issues",
+    "permissions.packages",
+  ]);
+  assert.equal(new Set(findings.map((finding) => finding.fingerprint)).size, 3);
+});
