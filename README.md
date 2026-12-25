@@ -75,6 +75,20 @@ The example pins the commit published for [ActionDelta v1](https://github.com/Ac
 | `github-token` | yes | Token with `contents: read` and `pull-requests: read`. `secrets.GITHUB_TOKEN` is enough. |
 | `fail-on-findings` | no | Fail the check when the PR introduces findings. Defaults to `false`; set to `true` to make the check blocking. |
 
+### Outputs
+
+Give the action step an ID, for example `id: delta`. Later steps can read
+`steps.delta.outputs.findings-count` (a decimal string) and
+`fromJSON(steps.delta.outputs.findings-json)` (an array). Each entry has
+string fields `code`, `severity`, `file`, `subject` and `message`, plus a
+one-based numeric `line`. Findings follow the same order as the annotations.
+
+Clean PRs and skipped non-PR events return `0` and `[]`. The outputs are set
+before `fail-on-findings` marks a step as failed. Use `if: always()` when a
+later step should also run after a failure. Treat filenames and subjects as
+untrusted data and pass JSON through an environment variable when using a
+shell.
+
 ## How it fits with existing tools
 
 ActionDelta is a narrow PR-diff check, not a replacement for established workflow security tools:

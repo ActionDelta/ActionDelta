@@ -103,9 +103,19 @@ async function writeSummary(core, findings) {
   await summary.write();
 }
 
+function writeOutputs(core, findings) {
+  // Keep internal fields such as fingerprints out of the public output schema.
+  const entries = findings.map(({ code, severity, file, line, subject, message }) => ({
+    code, severity, file, line, subject, message,
+  }));
+  core.setOutput("findings-count", String(entries.length));
+  core.setOutput("findings-json", JSON.stringify(entries));
+}
+
 async function run({ core, github, context }) {
   const pullRequest = context.payload.pull_request;
   if (context.eventName !== "pull_request" || !pullRequest) {
+    writeOutputs(core, []);
     core.info("ActionDelta only analyzes pull_request events.");
     return;
   }
@@ -115,6 +125,7 @@ async function run({ core, github, context }) {
   const client = github.getOctokit(token);
   const changes = await getWorkflowChanges(client, context, pullRequest);
   const findings = analyzeChanges(changes);
+  writeOutputs(core, findings);
 
   for (const finding of findings) {
     core.warning(
