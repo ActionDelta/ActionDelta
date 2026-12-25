@@ -38,7 +38,9 @@ function createRunFixture(failOnFindings) {
       this.written = true;
     },
   };
+  const outputs = {};
   const core = {
+    setOutput: (name, value) => { outputs[name] = value; },
     getBooleanInput: (name) => {
       assert.equal(name, "fail-on-findings");
       return failOnFindings;
@@ -66,6 +68,7 @@ function createRunFixture(failOnFindings) {
 
   return {
     core,
+    outputs,
     context,
     github: { getOctokit: () => client },
     warnings,
@@ -170,4 +173,41 @@ test("reports a workflow change beyond the first 100 PR files", async () => {
 
   assert.deepEqual(locations, [workflow]);
   assert.deepEqual(fixture.failures, ["ActionDelta found 1 newly introduced risk(s)."]);
+});
+
+test("publishes only the documented fields even when findings block the PR", async () => {
+  const fixture = createRunFixture(true);
+  await run(fixture);
+
+  assert.equal(fixture.outputs["findings-count"], "1");
+  assert.deepEqual(JSON.parse(fixture.outputs["findings-json"]), [{
+    code: "permissions.write",
+    severity: "medium",
+    file: ".github/workflows/ci.yml",
+    line: 4,
+    subject: "permissions.contents",
+    message: 'This grants write access to the "contents" permission scope. Confirm it is required and limited to the job that needs it.',
+  }]);
+  assert.equal(fixture.failures.length, 1);
+});
+
+test("publishes an empty list for clean PRs and skipped events", async () => {
+  for (const eventName of ["pull_request", "push"]) {
+    const fixture = createRunFixture(false);
+    fixture.context.eventName = eventName;
+    fixture.github.getOctokit().paginate = async () => [];
+    await run(fixture);
+    assert.deepEqual(fixture.outputs, { "findings-count": "0", "findings-json": "[]" });
+  }
+});
+
+test("serializes multiple findings as JSON, including quotes and line breaks", async () => {
+  const fixture = createRunFixture(false);
+  const files = [".github/workflows/one.yml", '.github/workflows/two"\nthree.yml'];
+  fixture.github.getOctokit().paginate = async () => files.map((filename) => ({ filename, status: "modified" }));
+  await run(fixture);
+  assert.equal(fixture.outputs["findings-count"], "2");
+  const json = fixture.outputs["findings-json"];
+  assert.doesNotMatch(json, /[\r\n]/);
+  assert.deepEqual(JSON.parse(json).map((finding) => finding.file), files);
 });
