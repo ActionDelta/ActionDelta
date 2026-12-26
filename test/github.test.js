@@ -31,7 +31,8 @@ function createRunFixture(failOnFindings) {
     addRaw() {
       return this;
     },
-    addTable() {
+    addTable(rows) {
+      this.rows = rows;
       return this;
     },
     async write() {
@@ -210,4 +211,22 @@ test("serializes multiple findings as JSON, including quotes and line breaks", a
   const json = fixture.outputs["findings-json"];
   assert.doesNotMatch(json, /[\r\n]/);
   assert.deepEqual(JSON.parse(json).map((finding) => finding.file), files);
+});
+
+test("links each summary location to the workflow at the fork head", async () => {
+  const fixture = createRunFixture(false);
+  await run(fixture);
+  assert.equal(fixture.summary.rows[1][2],
+    '<a href="https://github.com/contributor/project/blob/head-sha/.github/workflows/ci.yml#L4">.github/workflows/ci.yml:4</a>');
+});
+
+test("encodes workflow path segments separately from the summary text", async () => {
+  const fixture = createRunFixture(false);
+  fixture.context.serverUrl = "https://git.example.org";
+  fixture.github.getOctokit().paginate = async () => [
+    { filename: '.github/workflows/测试 #1?%|"<&>.yml', status: "added" },
+  ];
+  await run(fixture);
+  assert.equal(fixture.summary.rows[1][2],
+    '<a href="https://git.example.org/contributor/project/blob/head-sha/.github/workflows/%E6%B5%8B%E8%AF%95%20%231%3F%25%7C%22%3C%26%3E.yml#L4">.github/workflows/测试 #1?%&#124;"&lt;&amp;&gt;.yml:4</a>');
 });
