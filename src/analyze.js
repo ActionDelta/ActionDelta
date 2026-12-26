@@ -90,11 +90,24 @@ function analyzeWorkflow(source, file) {
     }
   }
 
+  function inspectSecrets(secrets, path) {
+    if (secrets === "inherit") {
+      addFinding(
+        "secrets.inherit",
+        "high",
+        path.join("."),
+        "This passes all of the caller's secrets to the called workflow. Pass only the secrets it needs with an explicit mapping.",
+        path,
+      );
+    }
+  }
+
   inspectPermissions(workflow.permissions, ["permissions"]);
   if (workflow.jobs && typeof workflow.jobs === "object" && !Array.isArray(workflow.jobs)) {
     for (const [jobName, job] of Object.entries(workflow.jobs)) {
       if (job && typeof job === "object" && !Array.isArray(job)) {
         inspectPermissions(job.permissions, ["jobs", jobName, "permissions"]);
+        inspectSecrets(job.secrets, ["jobs", jobName, "secrets"]);
       }
     }
   }
