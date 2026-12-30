@@ -74,7 +74,14 @@ function escapeMarkdownCell(value) {
     .replace(/[\r\n]+/g, " ");
 }
 
-async function writeSummary(core, findings) {
+function locationLink(serverUrl, head, finding) {
+  const path = finding.file.split("/").map(encodeURIComponent).join("/");
+  const label = escapeMarkdownCell(`${finding.file}:${finding.line}`);
+  const href = `${serverUrl}/${head.repo.full_name}/blob/${head.sha}/${path}#L${finding.line}`;
+  return `<a href="${href}">${label}</a>`;
+}
+
+async function writeSummary(core, findings, serverUrl, head) {
   const summary = core.summary.addHeading("ActionDelta");
 
   if (findings.length === 0) {
@@ -91,7 +98,7 @@ async function writeSummary(core, findings) {
       ...findings.map((finding) => [
         escapeMarkdownCell(finding.severity),
         escapeMarkdownCell(finding.code),
-        escapeMarkdownCell(`${finding.file}:${finding.line}`),
+        locationLink(serverUrl, head, finding),
         escapeMarkdownCell(finding.message),
       ]),
     ]);
@@ -138,7 +145,7 @@ async function run({ core, github, context }) {
     );
   }
 
-  await writeSummary(core, findings);
+  await writeSummary(core, findings, context.serverUrl || "https://github.com", pullRequest.head);
   if (failOnFindings && findings.length > 0) {
     core.setFailed(`ActionDelta found ${findings.length} newly introduced risk(s).`);
     return;
