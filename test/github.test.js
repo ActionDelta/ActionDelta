@@ -28,7 +28,9 @@ function createRunFixture(failOnFindings) {
     addHeading() {
       return this;
     },
-    addRaw() {
+    raw: "",
+    addRaw(text) {
+      this.raw += text;
       return this;
     },
     addTable(rows) {
@@ -192,14 +194,30 @@ test("publishes only the documented fields even when findings block the PR", asy
   assert.equal(fixture.failures.length, 1);
 });
 
-test("publishes an empty list for clean PRs and skipped events", async () => {
-  for (const eventName of ["pull_request", "push"]) {
-    const fixture = createRunFixture(false);
-    fixture.context.eventName = eventName;
-    fixture.github.getOctokit().paginate = async () => [];
-    await run(fixture);
-    assert.deepEqual(fixture.outputs, { "findings-count": "0", "findings-json": "[]" });
-  }
+test("writes a clean summary even when fail-on-findings is enabled", async () => {
+  const fixture = createRunFixture(true);
+  fixture.github.getOctokit().paginate = async () => [];
+
+  await run(fixture);
+
+  assert.deepEqual(fixture.outputs, { "findings-count": "0", "findings-json": "[]" });
+  assert.equal(fixture.summary.written, true);
+  assert.match(fixture.summary.raw, /No new risks found/);
+  assert.deepEqual(fixture.failures, []);
+  assert.deepEqual(fixture.warnings, []);
+});
+
+test("skips non-PR events before reading the token or creating a GitHub client", async () => {
+  const fixture = createRunFixture(false);
+  fixture.context.eventName = "push";
+  fixture.core.getInput = () => assert.fail("unexpected token read");
+  fixture.github.getOctokit = () => assert.fail("unexpected GitHub client");
+
+  await run(fixture);
+
+  assert.deepEqual(fixture.outputs, { "findings-count": "0", "findings-json": "[]" });
+  assert.equal(fixture.summary.written, false);
+  assert.deepEqual(fixture.failures, []);
 });
 
 test("serializes multiple findings as JSON, including quotes and line breaks", async () => {
