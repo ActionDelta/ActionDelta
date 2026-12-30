@@ -218,3 +218,23 @@ jobs:
   ]);
   assert.equal(new Set(findings.map((finding) => finding.fingerprint)).size, 3);
 });
+
+test("only reports newly introduced mutable reusable workflow calls", () => {
+  const workflow = (ref) => `on: push
+jobs:
+  verify:
+    uses: owner/repo/.github/workflows/ci.yml@${ref}
+`;
+  const filename = ".github/workflows/caller.yml";
+  const pinned = workflow("0123456789abcdef0123456789abcdef01234567");
+  const tagged = workflow("v1");
+  const changes = (baseSource, headSource) =>
+    analyzeChanges([{ filename, baseSource, headSource }]);
+
+  const findings = changes(pinned, tagged);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].code, "action.mutable-ref");
+  assert.equal(findings[0].line, 4);
+  assert.deepEqual(changes(tagged, pinned), []);
+  assert.deepEqual(changes(tagged, `name: Updated caller\n${tagged}`), []);
+});
