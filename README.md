@@ -92,6 +92,16 @@ later step should also run after a failure. Treat filenames and subjects as
 untrusted data and pass JSON through an environment variable when using a
 shell.
 
+### Troubleshooting read errors
+
+Check the **GITHUB_TOKEN Permissions** section of the job's **Set up job** log. The job needs `pull-requests: read` to list changed files and `contents: read` to fetch workflow files. If the job defines its own `permissions`, include both there. Never print the token.
+
+- **403 Forbidden** — Identify which read failed. For a file listing, check pull request access on the base repository. For a file download, check contents access to the repository holding that revision.
+- **404 Not Found** — Check the path and SHA from the event, not just the current branch. A rename uses the old path at the base SHA and the new path at the head SHA. For a fork, look up the head file in the fork. A resource the token cannot read may also appear missing.
+- **The pull request's head repository is unavailable.** — The event lacks the source repository name. Check whether the fork still exists. If it was deleted, ask the author to resubmit from an available repository. Retrying the same event cannot supply the missing name.
+
+These checks require no write permissions or checkout of pull request code.
+
 ## How it fits with existing tools
 
 ActionDelta is a narrow PR-diff check, not a replacement for established workflow security tools:
