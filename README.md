@@ -9,6 +9,9 @@ A GitHub Action that reviews pull requests touching `.github/workflows/` and rep
 | A new `pull_request_target` trigger | The workflow runs in the context of the base repository, with access to secrets and a token that may have write access. Combined with a checkout of PR code, this is a common route to compromise. |
 | A new `write-all` or explicit `write` permission | Broader token scope than the job may need. |
 | A new `uses:` reference to an action or reusable workflow that is not pinned to a full commit SHA | Tags and branches can be moved after review. |
+| A new `secrets: inherit` on a reusable workflow call | The called workflow receives all of the caller's secrets. Pass only the secrets it needs with an explicit mapping. |
+
+`secrets: inherit` is checked only on jobs that newly add the literal value. Existing inheritance, removed inheritance and explicit secret mappings are not reported, and the action does not inspect the called workflow or secret values.
 
 For example, a PR with this diff would produce two findings:
 

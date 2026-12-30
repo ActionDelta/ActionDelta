@@ -219,6 +219,96 @@ jobs:
   assert.equal(new Set(findings.map((finding) => finding.fingerprint)).size, 3);
 });
 
+test("reports newly inherited secrets on a reusable workflow call", () => {
+  const filename = ".github/workflows/ci.yml";
+  const baseSource = `name: CI
+on: pull_request
+jobs:
+  call:
+    uses: owner/repo/.github/workflows/ci.yml@0123456789abcdef0123456789abcdef01234567
+`;
+  const findings = analyzeChanges([
+    {
+      filename,
+      baseSource,
+      headSource: `${baseSource}    secrets: inherit\n`,
+    },
+  ]);
+
+  assert.deepEqual(findings, [
+    {
+      code: "secrets.inherit",
+      severity: "high",
+      file: filename,
+      line: 6,
+      subject: "jobs.call.secrets",
+      message: "This passes all of the caller's secrets to the called workflow. Pass only the secrets it needs with an explicit mapping.",
+      fingerprint: `secrets.inherit:${filename}:jobs.call.secrets`,
+    },
+  ]);
+});
+
+test("does not report existing, removed, or explicit secrets", () => {
+  const filename = ".github/workflows/ci.yml";
+  const baseSource = `name: CI
+on: pull_request
+jobs:
+  call:
+    uses: owner/repo/.github/workflows/ci.yml@0123456789abcdef0123456789abcdef01234567
+    secrets: inherit
+`;
+  const withoutInheritance = baseSource.replace("    secrets: inherit\n", "");
+  const explicitMapping = baseSource.replace(
+    "    secrets: inherit\n",
+    "    secrets:\n      deploy_token: ${{ secrets.DEPLOY_TOKEN }}\n",
+  );
+
+  assert.deepEqual(
+    analyzeChanges([{ filename, baseSource, headSource: baseSource }]),
+    [],
+  );
+  assert.deepEqual(
+    analyzeChanges([{ filename, baseSource, headSource: withoutInheritance }]),
+    [],
+  );
+  assert.deepEqual(
+    analyzeChanges([{ filename, baseSource: withoutInheritance, headSource: explicitMapping }]),
+    [],
+  );
+});
+
+test("reports only the job that newly inherits secrets", () => {
+  const filename = ".github/workflows/ci.yml";
+  const baseSource = `name: CI
+on: pull_request
+jobs:
+  existing:
+    uses: owner/repo/.github/workflows/existing.yml@0123456789abcdef0123456789abcdef01234567
+    secrets: inherit
+`;
+  const headSource = `${baseSource}  added:
+    uses: owner/repo/.github/workflows/added.yml@0123456789abcdef0123456789abcdef01234567
+    secrets: inherit
+  explicit:
+    uses: owner/repo/.github/workflows/explicit.yml@0123456789abcdef0123456789abcdef01234567
+    secrets:
+      token: \${{ secrets.TOKEN }}
+`;
+  const findings = analyzeChanges([{ filename, baseSource, headSource }]);
+
+  assert.deepEqual(
+    findings.map(({ code, line, subject, fingerprint }) => ({ code, line, subject, fingerprint })),
+    [
+      {
+        code: "secrets.inherit",
+        line: 9,
+        subject: "jobs.added.secrets",
+        fingerprint: `secrets.inherit:${filename}:jobs.added.secrets`,
+      },
+    ],
+  );
+});
+
 test("only reports newly introduced mutable reusable workflow calls", () => {
   const workflow = (ref) => `on: push
 jobs:
